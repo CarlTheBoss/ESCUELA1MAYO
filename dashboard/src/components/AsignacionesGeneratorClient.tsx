@@ -343,7 +343,9 @@ export default function AsignacionesGeneratorClient({ initialPersonas }: Asignac
 
       const pubName = selectedPublicador ? selectedPublicador.nombreCompleto : 'el estudiante';
       const salaLabel = sala === 'principal' ? 'Sala Principal' : sala === 'auxiliar1' ? 'Sala auxiliar 1' : 'Sala';
-      const textMsg = `Hola ${pubName}, te comparto tu hoja de asignación para la reunión del ${formattedDate || 'miércoles'} (${salaLabel}).`;
+      const textMsg = formattedDate
+        ? `Hola ${pubName}, te comparto tu hoja de asignación para la reunión del ${formattedDate} (${salaLabel}).`
+        : `Hola ${pubName}, te comparto tu hoja de asignación para la próxima reunión (${salaLabel}).`;
 
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({

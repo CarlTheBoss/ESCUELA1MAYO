@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 
 interface WednesdayPickerProps {
   value: string;
@@ -8,36 +8,95 @@ interface WednesdayPickerProps {
   style?: React.CSSProperties;
 }
 
+const MIN_YEAR = 2026;
+const DAY_NAMES = [
+  'Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'
+];
+const MONTH_NAMES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+];
+
+function parseValueDate(value: string): { year: number; month: number } | null {
+  if (!value) return null;
+  const dateStr = value.includes('T') ? value.split('T')[0] : value;
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length === 3 && !parts.some(isNaN)) {
+    return { year: parts[0], month: parts[1] - 1 };
+  }
+  return null;
+}
+
 export default function WednesdayPicker({ value, onChange, style }: WednesdayPickerProps) {
-  const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
-  const [selectedYear] = useState<number>(2026);
+  const now = new Date();
+  const initialDate = parseValueDate(value);
+  const [selectedMonth, setSelectedMonth] = useState<number>(
+    initialDate ? initialDate.month : now.getMonth()
+  );
+  const [selectedYear, setSelectedYear] = useState<number>(
+    initialDate ? Math.max(MIN_YEAR, initialDate.year) : Math.max(MIN_YEAR, now.getFullYear())
+  );
   const [isOpen, setIsOpen] = useState(false);
 
-  // Función para obtener todos los miércoles de un mes específico
-  const getWednesdaysOfMonth = (year: number, month: number): Date[] => {
-    const wednesdays: Date[] = [];
-    const date = new Date(year, month, 1);
-    
-    // Encontrar el primer miércoles del mes
-    while (date.getDay() !== 3) { // 3 = miércoles
-      date.setDate(date.getDate() + 1);
+  const maxYear = Math.max(2028, now.getFullYear() + 2);
+  const availableYears = Array.from(
+    { length: maxYear - MIN_YEAR + 1 },
+    (_, i) => MIN_YEAR + i
+  );
+
+  // Días de reunión según el año:
+  // Hasta 2026: Miércoles (3)
+  // Desde 2027 en adelante: Lunes (1) y Sábado (6)
+  const getMeetingDaysOfMonth = (year: number, month: number): Date[] => {
+    const meetingDays: Date[] = [];
+    const allowedWeekdays = year >= 2027 ? [1, 6] : [3];
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(year, month, day);
+      if (allowedWeekdays.includes(date.getDay())) {
+        meetingDays.push(date);
+      }
     }
-    
-    // Agregar todos los miércoles del mes
-    while (date.getMonth() === month) {
-      wednesdays.push(new Date(date));
-      date.setDate(date.getDate() + 7);
-    }
-    
-    return wednesdays;
+
+    return meetingDays;
   };
 
-  const wednesdays = getWednesdaysOfMonth(selectedYear, selectedMonth);
-  
-  const monthNames = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-  ];
+  const meetingDays = getMeetingDaysOfMonth(selectedYear, selectedMonth);
+
+  const isAtMinBoundary = selectedYear <= MIN_YEAR && selectedMonth === 0;
+  const isAtMaxBoundary = selectedYear >= maxYear && selectedMonth === 11;
+
+  const handlePrevMonth = () => {
+    if (isAtMinBoundary) return;
+    if (selectedMonth === 0) {
+      setSelectedMonth(11);
+      setSelectedYear((y) => y - 1);
+    } else {
+      setSelectedMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (isAtMaxBoundary) return;
+    if (selectedMonth === 11) {
+      setSelectedMonth(0);
+      setSelectedYear((y) => y + 1);
+    } else {
+      setSelectedMonth((m) => m + 1);
+    }
+  };
+
+  const handleToggleOpen = () => {
+    if (!isOpen) {
+      const parsed = parseValueDate(value);
+      if (parsed) {
+        setSelectedYear(Math.max(MIN_YEAR, parsed.year));
+        setSelectedMonth(parsed.month);
+      }
+    }
+    setIsOpen(!isOpen);
+  };
 
   const formatDate = (date: Date): string => {
     const day = date.getDate().toString().padStart(2, '0');
@@ -47,7 +106,10 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
   };
 
   const formatDateISO = (date: Date): string => {
-    return date.toISOString().split('T')[0];
+    const year = date.getFullYear();
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
   };
 
   const handleSelectDate = (date: Date) => {
@@ -60,9 +122,9 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
   const getDisplayDate = (): string => {
     if (!value) return 'Seleccionar...';
     try {
-      // Extract just the date part if it's an ISO string
       const dateStr = value.includes('T') ? value.split('T')[0] : value;
       const date = new Date(dateStr + 'T00:00:00');
+      if (isNaN(date.getTime())) return 'Seleccionar...';
       return formatDate(date);
     } catch {
       return 'Seleccionar...';
@@ -75,7 +137,7 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
     <div style={{ position: 'relative', width: '100%' }}>
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={handleToggleOpen}
         style={{
           ...style,
           width: '100%',
@@ -141,25 +203,58 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
               flexDirection: 'column',
             }}
           >
-            {/* Selector de mes */}
+            {/* Selector de mes y año */}
             <div style={{ 
-              padding: '1.25rem',
+              padding: '1rem 1.25rem',
               borderBottom: '2px solid #e5e7eb',
               background: 'linear-gradient(135deg, var(--accent) 0%, #9a7609 100%)',
               flexShrink: 0,
             }}>
+              {/* Selector rápido de año */}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                marginBottom: '0.75rem',
+                flexWrap: 'wrap',
+              }}>
+                {availableYears.map((yr) => {
+                  const isActiveYear = yr === selectedYear;
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => setSelectedYear(yr)}
+                      style={{
+                        padding: '0.25rem 0.7rem',
+                        borderRadius: '999px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: '0.8rem',
+                        fontWeight: '700',
+                        background: isActiveYear ? 'white' : 'rgba(255,255,255,0.2)',
+                        color: isActiveYear ? 'var(--accent)' : 'white',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      {yr}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                 <button
                   type="button"
-                  onClick={() => setSelectedMonth(Math.max(0, selectedMonth - 1))}
-                  disabled={selectedMonth === 0}
+                  onClick={handlePrevMonth}
+                  disabled={isAtMinBoundary}
                   style={{
                     padding: '0.75rem',
-                    background: selectedMonth === 0 ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)',
-                    color: selectedMonth === 0 ? 'rgba(255,255,255,0.5)' : 'var(--accent)',
+                    background: isAtMinBoundary ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)',
+                    color: isAtMinBoundary ? 'rgba(255,255,255,0.5)' : 'var(--accent)',
                     border: 'none',
                     borderRadius: '8px',
-                    cursor: selectedMonth === 0 ? 'not-allowed' : 'pointer',
+                    cursor: isAtMinBoundary ? 'not-allowed' : 'pointer',
                     fontSize: '1rem',
                     fontWeight: '700',
                     minWidth: '44px',
@@ -170,13 +265,13 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                     transition: 'all 0.2s',
                   }}
                   onMouseEnter={(e) => {
-                    if (selectedMonth !== 0) {
+                    if (!isAtMinBoundary) {
                       e.currentTarget.style.background = 'white';
                       e.currentTarget.style.transform = 'scale(1.05)';
                     }
                   }}
                   onMouseLeave={(e) => {
-                    if (selectedMonth !== 0) {
+                    if (!isAtMinBoundary) {
                       e.currentTarget.style.background = 'rgba(255,255,255,0.9)';
                       e.currentTarget.style.transform = 'scale(1)';
                     }
@@ -192,19 +287,19 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                   color: 'white',
                   textShadow: '0 2px 4px rgba(0,0,0,0.1)',
                 }}>
-                  {monthNames[selectedMonth]} {selectedYear}
+                  {MONTH_NAMES[selectedMonth]} {selectedYear}
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedMonth(Math.min(11, selectedMonth + 1))}
-                  disabled={selectedMonth === 11}
+                  onClick={handleNextMonth}
+                  disabled={isAtMaxBoundary}
                   style={{
                     padding: '0.75rem',
-                    background: selectedMonth === 11 ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)',
-                    color: selectedMonth === 11 ? 'rgba(255,255,255,0.5)' : 'var(--accent)',
+                    background: isAtMaxBoundary ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)',
+                    color: isAtMaxBoundary ? 'rgba(255,255,255,0.5)' : 'var(--accent)',
                     border: 'none',
                     borderRadius: '8px',
-                    cursor: selectedMonth === 11 ? 'not-allowed' : 'pointer',
+                    cursor: isAtMaxBoundary ? 'not-allowed' : 'pointer',
                     fontSize: '1rem',
                     fontWeight: '700',
                     minWidth: '44px',
@@ -215,13 +310,13 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                     transition: 'all 0.2s',
                   }}
                   onMouseEnter={(e) => {
-                    if (selectedMonth !== 11) {
+                    if (!isAtMaxBoundary) {
                       e.currentTarget.style.background = 'white';
                       e.currentTarget.style.transform = 'scale(1.05)';
                     }
                   }}
                   onMouseLeave={(e) => {
-                    if (selectedMonth !== 11) {
+                    if (!isAtMaxBoundary) {
                       e.currentTarget.style.background = 'rgba(255,255,255,0.9)';
                       e.currentTarget.style.transform = 'scale(1)';
                     }
@@ -232,35 +327,38 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
               </div>
             </div>
 
-            {/* Lista de miércoles - Scrollable */}
+            {/* Lista de días de reunión - Scrollable */}
             <div style={{ 
-              padding: '1rem',
+              padding: '0.85rem 1rem',
               overflowY: 'auto',
               flex: 1,
             }}>
-              {wednesdays.length === 0 ? (
+              {meetingDays.length === 0 ? (
                 <div style={{ 
                   padding: '2rem 1rem',
                   textAlign: 'center',
                   color: '#6b7280',
                   fontSize: '0.95rem',
                 }}>
-                  No hay miércoles en este mes
+                  No hay días de reunión en este mes
                 </div>
               ) : (
-                wednesdays.map((wednesday, index) => {
-                  // Compare dates properly - extract YYYY-MM-DD from both
-                  const wednesdayISO = formatDateISO(wednesday);
+                meetingDays.map((meetingDate) => {
+                  const dateISO = formatDateISO(meetingDate);
                   const valueDate = value ? (value.includes('T') ? value.split('T')[0] : value) : '';
-                  const isSelected = wednesdayISO === valueDate;
+                  const isSelected = dateISO === valueDate;
+                  const dayOfWeek = meetingDate.getDay();
+                  const dayLabel = DAY_NAMES[dayOfWeek];
+                  const isSaturday = dayOfWeek === 6;
+
                   return (
                     <button
-                      key={index}
+                      key={dateISO}
                       type="button"
-                      onClick={() => handleSelectDate(wednesday)}
+                      onClick={() => handleSelectDate(meetingDate)}
                       style={{
                         width: '100%',
-                        padding: '1rem 1.25rem',
+                        padding: '0.8rem 1.1rem',
                         textAlign: 'left',
                         background: isSelected 
                           ? 'linear-gradient(135deg, var(--accent) 0%, #9a7609 100%)' 
@@ -272,7 +370,7 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                         fontSize: 'clamp(0.875rem, 3vw, 1rem)',
                         fontWeight: isSelected ? '700' : '500',
                         transition: 'all 0.2s',
-                        marginBottom: '0.75rem',
+                        marginBottom: '0.55rem',
                         boxShadow: isSelected 
                           ? '0 4px 12px rgba(184, 139, 11, 0.3)' 
                           : 'var(--shadow)',
@@ -297,17 +395,25 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                         gap: '0.5rem',
                         flexWrap: 'wrap',
                       }}>
-                        <span style={{ fontWeight: '700' }}>{formatDate(wednesday)}</span>
+                        <span style={{ fontWeight: '700' }}>{formatDate(meetingDate)}</span>
                         <span style={{ 
                           fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
-                          opacity: isSelected ? 0.9 : 0.7,
+                          opacity: isSelected ? 0.95 : 0.85,
                           fontWeight: '600',
-                          background: isSelected ? 'rgba(255,255,255,0.2)' : 'var(--card-border)',
-                          color: isSelected ? 'white' : 'var(--foreground)',
+                          background: isSelected
+                            ? 'rgba(255,255,255,0.2)'
+                            : isSaturday
+                              ? 'rgba(184, 139, 11, 0.16)'
+                              : 'var(--card-border)',
+                          color: isSelected
+                            ? 'white'
+                            : isSaturday
+                              ? 'var(--accent)'
+                              : 'var(--foreground)',
                           padding: '0.25rem 0.75rem',
                           borderRadius: '999px',
                         }}>
-                          Miércoles
+                          {dayLabel}
                         </span>
                       </div>
                     </button>
