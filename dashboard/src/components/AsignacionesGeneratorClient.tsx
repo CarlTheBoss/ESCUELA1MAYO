@@ -531,8 +531,8 @@ export default function AsignacionesGeneratorClient({ initialPersonas }: Asignac
                           fontSize: '0.75rem',
                           padding: '0.15rem 0.45rem',
                           borderRadius: '4px',
-                          background: person.sala === 'A' ? 'rgba(29, 78, 216, 0.15)' : 'rgba(109, 40, 217, 0.15)',
-                          color: person.sala === 'A' ? '#3b82f6' : '#a855f7',
+                          background: person.sala === 'A' ? 'var(--primary-soft)' : 'var(--accent-soft)',
+                          color: person.sala === 'A' ? 'var(--primary-text)' : 'var(--accent-text)',
                           fontWeight: '600'
                         }}>
                           Sala {person.sala}
@@ -703,8 +703,8 @@ export default function AsignacionesGeneratorClient({ initialPersonas }: Asignac
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.5rem' }}>
                 {[
-                  { id: 'principal', label: 'Sala principal (A)', color: '#1d4ed8' },
-                  { id: 'auxiliar1', label: 'Sala auxiliar núm. 1 (B)', color: '#6d28d9' },
+                  { id: 'principal', label: 'Sala principal (A)', color: 'var(--primary-text)', border: 'var(--primary)', bg: 'var(--primary-soft)' },
+                  { id: 'auxiliar1', label: 'Sala auxiliar núm. 1 (B)', color: 'var(--accent-text)', border: 'var(--accent)', bg: 'var(--accent-soft)' },
                 ].map((s) => (
                   <button
                     key={s.id}
@@ -713,8 +713,8 @@ export default function AsignacionesGeneratorClient({ initialPersonas }: Asignac
                     style={{
                       padding: '0.6rem 0.75rem',
                       borderRadius: '8px',
-                      border: sala === s.id ? `2px solid ${s.color}` : '1px solid var(--card-border)',
-                      background: sala === s.id ? 'rgba(0,0,0,0.06)' : 'var(--muted-bg)',
+                      border: sala === s.id ? `2px solid ${s.border}` : '1px solid var(--card-border)',
+                      background: sala === s.id ? s.bg : 'var(--muted-bg)',
                       color: sala === s.id ? s.color : 'var(--foreground)',
                       fontWeight: sala === s.id ? '700' : '500',
                       cursor: 'pointer',
@@ -742,10 +742,10 @@ export default function AsignacionesGeneratorClient({ initialPersonas }: Asignac
                   height: '48px',
                   fontSize: '1rem',
                   fontWeight: '700',
-                  background: '#25D366',
+                  background: 'var(--accent)',
                   color: 'white',
                   borderRadius: '10px',
-                  boxShadow: '0 4px 12px rgba(37, 211, 102, 0.3)',
+                  boxShadow: 'var(--shadow-md)',
                   cursor: isGenerating ? 'wait' : 'pointer'
                 }}
               >

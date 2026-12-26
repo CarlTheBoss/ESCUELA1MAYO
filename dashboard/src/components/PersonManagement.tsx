@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Persona, Sala, RolMujer, RolHombre } from '@/types';
-import { Plus, Search, Trash2, ChevronDown, ChevronUp, Calendar, User, Clock, MessageSquare, Mic } from 'lucide-react';
+import { Plus, Search, Trash2, ChevronDown, ChevronUp, Calendar, User, Clock, MessageSquare, Mic, X, Save } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPersona, updatePersona, deletePersona } from '@/app/actions';
 import { useRouter } from 'next/navigation';
@@ -36,18 +36,30 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
   const [filterRole, setFilterRole] = useState<string>('Todos');
   const router = useRouter();
 
-  const emptyForm: Persona = {
+  const getLocalTodayISO = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = (now.getMonth() + 1).toString().padStart(2, '0');
+    const d = now.getDate().toString().padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const getEmptyForm = (): Persona => ({
     id: '',
     nombre: '',
     apellido: '',
-    fechaUltimaAsignacion: new Date().toISOString().split('T')[0],
+    fechaUltimaAsignacion: getLocalTodayISO(),
     sala: 'A',
     rol: roleOptions[0],
     frecuencia: '',
     observacion: '',
     ultimoDiscurso5Min: '',
     salaUltimoDiscurso: undefined
-  };
+  });
+
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [newPersonForm, setNewPersonForm] = useState<Persona>(getEmptyForm);
+  const [isSavingNew, setIsSavingNew] = useState(false);
 
   const filteredData = data
     .filter(person => {
@@ -86,13 +98,37 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
       }
     });
 
-  const handleCreateNew = async () => {
+  const handleOpenCreateModal = () => {
+    setNewPersonForm(getEmptyForm());
+    setIsCreateModalOpen(true);
+  };
+
+  const handleSaveNewPerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPersonForm.nombre.trim()) {
+      alert('Por favor ingresa el nombre');
+      return;
+    }
+
+    setIsSavingNew(true);
     try {
-      await createPersona(emptyForm, tipo);
+      await createPersona(
+        {
+          ...newPersonForm,
+          nombre: newPersonForm.nombre.trim(),
+          apellido: newPersonForm.apellido.trim(),
+          frecuencia: newPersonForm.frecuencia.trim(),
+          observacion: newPersonForm.observacion.trim(),
+        },
+        tipo
+      );
+      setIsCreateModalOpen(false);
       router.refresh();
     } catch (error) {
       console.error('Error creating:', error);
       alert('Error al crear registro');
+    } finally {
+      setIsSavingNew(false);
     }
   };
 
@@ -285,7 +321,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
           </div>
 
           <button 
-            onClick={handleCreateNew} 
+            onClick={handleOpenCreateModal} 
             className="btn btn-primary" 
             style={{ 
               height: '42px', 
@@ -303,7 +339,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
         <div style={{ 
           marginTop: '0.85rem',
           padding: '0.6rem 0.85rem', 
-          background: 'rgba(138, 28, 46, 0.08)', 
+          background: 'var(--primary-soft)', 
           borderLeft: '3px solid var(--primary)',
           borderRadius: '4px',
           fontSize: '0.825rem',
@@ -389,7 +425,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                             fontWeight: '700',
                             fontSize: '0.8rem',
                             cursor: 'pointer',
-                            background: currentPerson.sala === 'A' ? '#1d4ed8' : 'var(--muted-bg)',
+                            background: currentPerson.sala === 'A' ? 'var(--primary)' : 'var(--muted-bg)',
                             color: currentPerson.sala === 'A' ? 'white' : 'var(--secondary)',
                             transition: 'all 0.15s'
                           }}
@@ -405,7 +441,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                             fontWeight: '700',
                             fontSize: '0.8rem',
                             cursor: 'pointer',
-                            background: currentPerson.sala === 'B' ? '#6d28d9' : 'var(--muted-bg)',
+                            background: currentPerson.sala === 'B' ? 'var(--accent)' : 'var(--muted-bg)',
                             color: currentPerson.sala === 'B' ? 'white' : 'var(--secondary)',
                             transition: 'all 0.15s'
                           }}
@@ -529,7 +565,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                                   border: 'none',
                                   fontSize: '0.75rem',
                                   cursor: 'pointer',
-                                  background: currentPerson.salaUltimoDiscurso === 'A' ? '#1d4ed8' : 'var(--card-bg)',
+                                  background: currentPerson.salaUltimoDiscurso === 'A' ? 'var(--primary)' : 'var(--card-bg)',
                                   color: currentPerson.salaUltimoDiscurso === 'A' ? 'white' : 'var(--secondary)'
                                 }}
                               >
@@ -543,7 +579,7 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                                   border: 'none',
                                   fontSize: '0.75rem',
                                   cursor: 'pointer',
-                                  background: currentPerson.salaUltimoDiscurso === 'B' ? '#6d28d9' : 'var(--card-bg)',
+                                  background: currentPerson.salaUltimoDiscurso === 'B' ? 'var(--accent)' : 'var(--card-bg)',
                                   color: currentPerson.salaUltimoDiscurso === 'B' ? 'white' : 'var(--secondary)'
                                 }}
                               >
@@ -660,8 +696,8 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                     value={currentPerson.sala}
                     onChange={(e) => handleSelectChange(person, 'sala', e.target.value as Sala)}
                     style={{
-                      color: currentPerson.sala === 'A' ? '#1d4ed8' : '#7c3aed',
-                      background: currentPerson.sala === 'A' ? 'rgba(29, 78, 216, 0.15)' : 'rgba(124, 58, 237, 0.15)',
+                      color: currentPerson.sala === 'A' ? 'var(--primary-text)' : 'var(--accent-text)',
+                      background: currentPerson.sala === 'A' ? 'var(--primary-soft)' : 'var(--accent-soft)',
                       border: 'none',
                       borderRadius: 'var(--radius)',
                       padding: '4px 2px',
@@ -786,9 +822,10 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
                       value={currentPerson.salaUltimoDiscurso || ''}
                       onChange={(e) => handleSelectChange(person, 'salaUltimoDiscurso', e.target.value || undefined)}
                       style={{
-                        color: !currentPerson.salaUltimoDiscurso ? 'var(--secondary)' : 'var(--foreground)',
+                        color: !currentPerson.salaUltimoDiscurso ? 'var(--secondary)' :
+                               currentPerson.salaUltimoDiscurso === 'A' ? 'var(--primary-text)' : 'var(--accent-text)',
                         background: !currentPerson.salaUltimoDiscurso ? 'var(--muted-bg)' :
-                                   currentPerson.salaUltimoDiscurso === 'A' ? 'rgba(29, 78, 216, 0.15)' : 'rgba(109, 40, 217, 0.15)',
+                                   currentPerson.salaUltimoDiscurso === 'A' ? 'var(--primary-soft)' : 'var(--accent-soft)',
                         border: 'none',
                         borderRadius: 'var(--radius)',
                         padding: '4px 2px',
@@ -817,13 +854,315 @@ export default function PersonManagement({ title, initialData, roleOptions, tipo
             {filteredData.length === 0 && (
               <tr>
                 <td colSpan={10} style={{ textAlign: 'center', padding: '3rem', color: 'var(--secondary)' }}>
-                  No se encontraron registros. Pulsa "Nuevo Registro" para comenzar.
+                  No se encontraron registros. Pulsa "Nuevo" para comenzar.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+
+      {/* Modal para crear nuevo registro */}
+      {isCreateModalOpen && (
+        <div
+          className="modal-overlay"
+          onClick={() => !isSavingNew && setIsCreateModalOpen(false)}
+        >
+          <div
+            className="modal-content"
+            style={{ borderRadius: '14px', padding: '1.5rem', maxWidth: '580px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '1.25rem',
+              paddingBottom: '0.85rem',
+              borderBottom: '1px solid var(--card-border)'
+            }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: '700', color: 'var(--foreground)' }}>
+                  {tipo === 'MUJER' ? 'Nueva Publicadora' : 'Nuevo Publicador'}
+                </h2>
+                <p style={{ fontSize: '0.825rem', color: 'var(--secondary)', marginTop: '0.15rem' }}>
+                  Completa los campos y pulsa Guardar para agregar a la lista.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isSavingNew && setIsCreateModalOpen(false)}
+                aria-label="Cerrar"
+                style={{
+                  background: 'var(--muted-bg)',
+                  border: '1px solid var(--card-border)',
+                  borderRadius: '8px',
+                  width: '34px',
+                  height: '34px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: 'var(--secondary)'
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewPerson}>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '1rem'
+              }}>
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Nombre *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    className="input"
+                    value={newPersonForm.nombre}
+                    onChange={(e) => setNewPersonForm(prev => ({ ...prev, nombre: e.target.value }))}
+                    placeholder="Ej: María"
+                  />
+                </div>
+
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Apellido
+                  </label>
+                  <input
+                    type="text"
+                    className="input"
+                    value={newPersonForm.apellido}
+                    onChange={(e) => setNewPersonForm(prev => ({ ...prev, apellido: e.target.value }))}
+                    placeholder="Ej: García"
+                  />
+                </div>
+
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Última Asignación
+                  </label>
+                  <WednesdayPicker
+                    value={newPersonForm.fechaUltimaAsignacion}
+                    onChange={(date) => setNewPersonForm(prev => ({ ...prev, fechaUltimaAsignacion: date }))}
+                    style={{ height: '42px' }}
+                  />
+                </div>
+
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Sala
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setNewPersonForm(prev => ({ ...prev, sala: 'A' }))}
+                      style={{
+                        height: '42px',
+                        borderRadius: 'var(--radius)',
+                        border: newPersonForm.sala === 'A' ? '2px solid var(--primary)' : '1px solid var(--card-border)',
+                        background: newPersonForm.sala === 'A' ? 'var(--primary)' : 'var(--muted-bg)',
+                        color: newPersonForm.sala === 'A' ? 'white' : 'var(--secondary)',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s'
+                      }}
+                    >
+                      Sala A
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewPersonForm(prev => ({ ...prev, sala: 'B' }))}
+                      style={{
+                        height: '42px',
+                        borderRadius: 'var(--radius)',
+                        border: newPersonForm.sala === 'B' ? '2px solid var(--accent)' : '1px solid var(--card-border)',
+                        background: newPersonForm.sala === 'B' ? 'var(--accent)' : 'var(--muted-bg)',
+                        color: newPersonForm.sala === 'B' ? 'white' : 'var(--secondary)',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s'
+                      }}
+                    >
+                      Sala B
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Rol
+                  </label>
+                  <select
+                    className="select"
+                    value={newPersonForm.rol}
+                    onChange={(e) => setNewPersonForm(prev => ({ ...prev, rol: e.target.value as any }))}
+                  >
+                    {roleOptions.map((role) => (
+                      <option key={role} value={role}>{role}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                    Frecuencia
+                  </label>
+                  <input
+                    type="text"
+                    className="input"
+                    value={newPersonForm.frecuencia}
+                    onChange={(e) => setNewPersonForm(prev => ({ ...prev, frecuencia: e.target.value }))}
+                    placeholder="Ej: 1 vez al mes"
+                  />
+                </div>
+              </div>
+
+              <div style={{ marginTop: '1rem' }}>
+                <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                  Observación
+                </label>
+                <input
+                  type="text"
+                  className="input"
+                  value={newPersonForm.observacion}
+                  onChange={(e) => setNewPersonForm(prev => ({ ...prev, observacion: e.target.value }))}
+                  placeholder="Notas adicionales (opcional)"
+                />
+              </div>
+
+              {tipo === 'HOMBRE' && (
+                <div style={{
+                  marginTop: '1.15rem',
+                  paddingTop: '1rem',
+                  borderTop: '1px dashed var(--card-border)',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: '1rem'
+                }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                        Último Discurso (5 min)
+                      </label>
+                      {newPersonForm.ultimoDiscurso5Min && (
+                        <button
+                          type="button"
+                          onClick={() => setNewPersonForm(prev => ({ ...prev, ultimoDiscurso5Min: '' }))}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--primary-text)',
+                            fontSize: '0.75rem',
+                            cursor: 'pointer',
+                            marginBottom: '0.5rem',
+                            fontWeight: '600'
+                          }}
+                        >
+                          Limpiar
+                        </button>
+                      )}
+                    </div>
+                    <WednesdayPicker
+                      value={newPersonForm.ultimoDiscurso5Min || ''}
+                      onChange={(date) => setNewPersonForm(prev => ({ ...prev, ultimoDiscurso5Min: date }))}
+                      style={{ height: '42px' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="label" style={{ fontSize: '0.85rem', fontWeight: '600' }}>
+                      Sala Último Discurso
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => setNewPersonForm(prev => ({ ...prev, salaUltimoDiscurso: undefined }))}
+                        style={{
+                          height: '42px',
+                          borderRadius: 'var(--radius)',
+                          border: !newPersonForm.salaUltimoDiscurso ? '2px solid var(--secondary)' : '1px solid var(--card-border)',
+                          background: !newPersonForm.salaUltimoDiscurso ? 'var(--secondary)' : 'var(--muted-bg)',
+                          color: !newPersonForm.salaUltimoDiscurso ? 'white' : 'var(--secondary)',
+                          fontSize: '0.8rem',
+                          fontWeight: '600',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Ninguna
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewPersonForm(prev => ({ ...prev, salaUltimoDiscurso: 'A' }))}
+                        style={{
+                          height: '42px',
+                          borderRadius: 'var(--radius)',
+                          border: newPersonForm.salaUltimoDiscurso === 'A' ? '2px solid var(--primary)' : '1px solid var(--card-border)',
+                          background: newPersonForm.salaUltimoDiscurso === 'A' ? 'var(--primary)' : 'var(--muted-bg)',
+                          color: newPersonForm.salaUltimoDiscurso === 'A' ? 'white' : 'var(--secondary)',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Sala A
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewPersonForm(prev => ({ ...prev, salaUltimoDiscurso: 'B' }))}
+                        style={{
+                          height: '42px',
+                          borderRadius: 'var(--radius)',
+                          border: newPersonForm.salaUltimoDiscurso === 'B' ? '2px solid var(--accent)' : '1px solid var(--card-border)',
+                          background: newPersonForm.salaUltimoDiscurso === 'B' ? 'var(--accent)' : 'var(--muted-bg)',
+                          color: newPersonForm.salaUltimoDiscurso === 'B' ? 'white' : 'var(--secondary)',
+                          fontSize: '0.8rem',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Sala B
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '0.75rem',
+                marginTop: '1.5rem',
+                paddingTop: '1rem',
+                borderTop: '1px solid var(--card-border)'
+              }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isSavingNew}
+                  onClick={() => setIsCreateModalOpen(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={isSavingNew}
+                >
+                  <Save size={16} />
+                  <span>{isSavingNew ? 'Guardando...' : 'Guardar'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

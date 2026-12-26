@@ -157,7 +157,7 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
           fontSize: '0.9rem'
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = '#9a7609';
+          e.currentTarget.style.background = 'var(--accent-hover)';
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.background = 'var(--accent)';
@@ -206,8 +206,8 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
             {/* Selector de mes y año */}
             <div style={{ 
               padding: '1rem 1.25rem',
-              borderBottom: '2px solid #e5e7eb',
-              background: 'linear-gradient(135deg, var(--accent) 0%, #9a7609 100%)',
+              borderBottom: '1px solid var(--card-border)',
+              background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%)',
               flexShrink: 0,
             }}>
               {/* Selector rápido de año */}
@@ -337,7 +337,7 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                 <div style={{ 
                   padding: '2rem 1rem',
                   textAlign: 'center',
-                  color: '#6b7280',
+                  color: 'var(--secondary)',
                   fontSize: '0.95rem',
                 }}>
                   No hay días de reunión en este mes
@@ -361,10 +361,10 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                         padding: '0.8rem 1.1rem',
                         textAlign: 'left',
                         background: isSelected 
-                          ? 'linear-gradient(135deg, var(--accent) 0%, #9a7609 100%)' 
+                          ? 'linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%)' 
                           : 'var(--muted-bg)',
                         color: isSelected ? 'white' : 'var(--foreground)',
-                        border: isSelected ? '2px solid #9a7609' : '1px solid var(--card-border)',
+                        border: isSelected ? '2px solid var(--accent-hover)' : '1px solid var(--card-border)',
                         borderRadius: '10px',
                         cursor: 'pointer',
                         fontSize: 'clamp(0.875rem, 3vw, 1rem)',
@@ -372,7 +372,7 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                         transition: 'all 0.2s',
                         marginBottom: '0.55rem',
                         boxShadow: isSelected 
-                          ? '0 4px 12px rgba(184, 139, 11, 0.3)' 
+                          ? 'var(--shadow-md)' 
                           : 'var(--shadow)',
                       }}
                       onMouseEnter={(e) => {
@@ -398,18 +398,18 @@ export default function WednesdayPicker({ value, onChange, style }: WednesdayPic
                         <span style={{ fontWeight: '700' }}>{formatDate(meetingDate)}</span>
                         <span style={{ 
                           fontSize: 'clamp(0.75rem, 2.5vw, 0.875rem)',
-                          opacity: isSelected ? 0.95 : 0.85,
+                          opacity: isSelected ? 0.95 : 1,
                           fontWeight: '600',
                           background: isSelected
                             ? 'rgba(255,255,255,0.2)'
                             : isSaturday
-                              ? 'rgba(184, 139, 11, 0.16)'
-                              : 'var(--card-border)',
+                              ? 'var(--accent-soft)'
+                              : 'var(--primary-soft)',
                           color: isSelected
                             ? 'white'
                             : isSaturday
-                              ? 'var(--accent)'
-                              : 'var(--foreground)',
+                              ? 'var(--accent-text)'
+                              : 'var(--primary-text)',
                           padding: '0.25rem 0.75rem',
                           borderRadius: '999px',
                         }}>

@@ -80,7 +80,7 @@ export default function Sidebar() {
               justifyContent: 'center'
             }}
           >
-            {isDark ? <Sun size={20} color="#f59e0b" /> : <Moon size={20} color="#64748b" />}
+            {isDark ? <Sun size={20} color="var(--accent-text)" /> : <Moon size={20} color="var(--secondary)" />}
           </button>
           <button 
             onClick={() => setIsOpen(!isOpen)}
@@ -134,8 +134,8 @@ export default function Sidebar() {
                     gap: '12px',
                     padding: '10px 12px',
                     borderRadius: 'var(--radius)',
-                    color: isActive ? 'var(--primary)' : 'var(--secondary)',
-                    background: isActive ? '#eff6ff' : 'transparent',
+                    color: isActive ? 'var(--primary-text)' : 'var(--secondary)',
+                    background: isActive ? 'var(--primary-soft)' : 'transparent',
                     transition: 'all 0.2s ease',
                     position: 'relative',
                     fontWeight: isActive ? '600' : '500',
@@ -146,7 +146,7 @@ export default function Sidebar() {
                   {isActive && (
                     <motion.div
                       layoutId="activeTab"
-                      style={{ background: '#eff6ff', position: 'absolute', inset: 0, borderRadius: 'var(--radius)', zIndex: -1 }}
+                      style={{ background: 'var(--primary-soft)', position: 'absolute', inset: 0, borderRadius: 'var(--radius)', zIndex: -1 }}
                     />
                   )}
                   <Icon size={20} />
@@ -174,7 +174,7 @@ export default function Sidebar() {
             }}
             className="glass-hover"
           >
-            {isDark ? <Sun size={20} color="#f59e0b" /> : <Moon size={20} />}
+            {isDark ? <Sun size={20} color="var(--accent-text)" /> : <Moon size={20} />}
             <span>{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>
           </div>
 
@@ -193,8 +193,8 @@ export default function Sidebar() {
               fontWeight: '500'
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgba(220, 38, 38, 0.15)';
-              e.currentTarget.style.color = '#dc2626';
+              e.currentTarget.style.background = 'rgba(185, 28, 28, 0.12)';
+              e.currentTarget.style.color = 'var(--danger)';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.background = 'transparent';
