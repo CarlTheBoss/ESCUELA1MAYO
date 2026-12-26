@@ -177,6 +177,17 @@ export default function DashboardClient({ stats }: { stats: DashboardStats }) {
             </span>
             <ArrowRight size={16} />
           </Link>
+          <Link 
+            href="/programa" 
+            className="btn btn-secondary" 
+            style={{ justifyContent: 'space-between', padding: '0.85rem 1rem', width: '100%', fontSize: '0.95rem' }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Calendar size={18} color="var(--accent)" />
+              Programa Mensual
+            </span>
+            <ArrowRight size={16} />
+          </Link>
         </div>
       </div>
 

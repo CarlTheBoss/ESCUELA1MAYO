@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePathname } from 'next/navigation';
 import { logout } from '@/app/actions/auth';
-import { Users, UserCircle, LayoutDashboard, Settings, Menu, X, LogOut, Sun, Moon, FileText } from 'lucide-react';
+import { Users, UserCircle, LayoutDashboard, Settings, Menu, X, LogOut, Sun, Moon, FileText, CalendarDays } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const menuItems = [
@@ -13,6 +13,7 @@ const menuItems = [
   { icon: Users, label: 'Publicadoras', href: '/mujeres' },
   { icon: UserCircle, label: 'Publicadores', href: '/hombres' },
   { icon: FileText, label: 'Asignaciones S-89', href: '/asignaciones' },
+  { icon: CalendarDays, label: 'Programa Mensual', href: '/programa' },
 ];
 
 export default function Sidebar() {
