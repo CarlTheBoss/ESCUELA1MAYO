@@ -668,14 +668,14 @@ td input, td select {
 
   /* Primera semana de cada hoja: reserva la mitad superior de la hoja A4 */
   .programa-week-block:not(.programa-page-break) {
-    min-height: 126mm;
-    margin-bottom: 8mm !important;
+    min-height: 98mm;
+    margin-bottom: 5mm !important;
   }
 
   /* Primera semana de la página 2 en adelante: margen superior limpio y mitad exacta */
   .programa-week-block.programa-page-break + .programa-week-block {
     padding-top: 10mm !important;
-    min-height: 142mm;
+    min-height: 112mm;
   }
 
   .programa-week-block.programa-page-break {
