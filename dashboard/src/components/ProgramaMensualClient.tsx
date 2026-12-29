@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
-import { Persona } from '@/types';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Persona, MaestrosPart, VidaPart, WeekProgram, ProgramaMensualData } from '@/types';
+import { getProgramaMensual, saveProgramaMensual } from '@/app/actions';
 import {
   CalendarDays,
   Plus,
@@ -11,25 +12,25 @@ import {
   Eye,
   Edit3,
   RotateCcw,
-  Check,
   Undo2,
   Redo2,
   Megaphone,
+  Save,
+  Cloud,
+  CloudOff,
+  Loader2,
+  UploadCloud,
+  X,
 } from 'lucide-react';
 
 interface ProgramaMensualClientProps {
   initialPersonas: Persona[];
+  initialYear: number;
+  initialMonth: number;
+  initialPrograma: ProgramaMensualData | null;
 }
 
-interface MaestrosPart {
-  id: string;
-  hora: string;
-  titulo: string;
-  tipo?: string;
-  minutos?: string;
-  salaB: string;
-  salaA: string;
-}
+const DEFAULT_DOCUMENT_TITLE = 'PROGRAMA DE LA REUNION SEAMOS MEJORES MAESTROS';
 
 const MAESTROS_SECCIONES = [
   'Empecemos conversaciones',
@@ -59,54 +60,6 @@ function getMaestroFields(part: MaestrosPart): { tipo: string; minutos: string }
 function formatMaestroTitulo(index: number, tipo: string, minutos: string): string {
   const mins = minutos.trim();
   return `${index + 4}. ${tipo}${mins ? ` (${mins} min)` : ''}`;
-}
-
-interface VidaPart {
-  id: string;
-  hora: string;
-  titulo: string;
-  asignado: string;
-}
-
-interface WeekProgram {
-  id: string;
-  fecha: string;
-  esEspecial?: boolean;
-  textoEspecial?: string;
-  notaEspecial?: string;
-  lecturaBiblica: string;
-  presidente: string;
-  horaCancionInicio: string;
-  cancionInicio: string;
-  oracionInicio: string;
-  horaIntroduccion: string;
-  introduccion: string;
-  // Tesoros de la Biblia
-  tesoro1Hora: string;
-  tesoro1Titulo: string;
-  tesoro1SalaA: string;
-  tesoro2Hora: string;
-  tesoro2Titulo: string;
-  tesoro2SalaA: string;
-  lecturaHora: string;
-  lecturaTitulo: string;
-  lecturaSalaB: string;
-  lecturaSalaA: string;
-  // Seamos Mejores Maestros (dinámico: 3 o 4 partes)
-  maestros: MaestrosPart[];
-  // Nuestra Vida Cristiana
-  horaCancionMedio: string;
-  cancionMedio: string;
-  vidaPartes: VidaPart[];
-  estudioHora: string;
-  estudioTitulo: string;
-  estudioCondLector: string;
-  conclusionHora: string;
-  conclusionTitulo: string;
-  conclusionAsignado: string;
-  horaCancionFin: string;
-  cancionFin: string;
-  oracionFin: string;
 }
 
 const MONTH_NAMES = [
@@ -422,26 +375,172 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensualClientProps) {
-  const now = new Date();
-  const defaultYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-  const defaultMonth = now.getMonth() === 11 ? 0 : now.getMonth();
+type SyncStatus = 'idle' | 'loading' | 'saving' | 'saved' | 'error';
 
-  const [selectedYear, setSelectedYear] = useState<number>(defaultYear);
-  const [selectedMonth, setSelectedMonth] = useState<number>(defaultMonth);
-  const [documentTitle, setDocumentTitle] = useState<string>(
-    'PROGRAMA DE LA REUNION SEAMOS MEJORES MAESTROS'
+interface LocalDraft {
+  documentTitle: string;
+  weeks: WeekProgram[];
+}
+
+function readLocalDraft(year: number, month: number): LocalDraft | null {
+  try {
+    const saved = localStorage.getItem(`programa-mensual-${year}-${month}`);
+    if (!saved) return null;
+    const parsed = JSON.parse(saved);
+    if (Array.isArray(parsed.weeks) && parsed.weeks.length > 0) {
+      return {
+        documentTitle: parsed.documentTitle || DEFAULT_DOCUMENT_TITLE,
+        weeks: parsed.weeks,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function hasMeaningfulContent(weeks: WeekProgram[]): boolean {
+  return weeks.some((w) => {
+    if (w.esEspecial) return true;
+    const textFields = [
+      w.lecturaBiblica,
+      w.presidente,
+      w.oracionInicio,
+      w.tesoro1SalaA,
+      w.tesoro2SalaA,
+      w.lecturaSalaA,
+      w.lecturaSalaB,
+      w.estudioCondLector,
+      w.conclusionAsignado,
+      w.oracionFin,
+    ];
+    if (textFields.some((f) => (f || '').trim().length > 0)) return true;
+    if (
+      w.cancionInicio.trim() !== 'Canción' ||
+      w.cancionMedio.trim() !== 'Canción' ||
+      w.cancionFin.trim() !== 'Canción'
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(w.maestros) &&
+      w.maestros.some((m) => (m.salaA || '').trim().length > 0 || (m.salaB || '').trim().length > 0)
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(w.vidaPartes) &&
+      w.vidaPartes.some((v) => (v.asignado || '').trim().length > 0)
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+function areProgramsEqual(a: LocalDraft, b: LocalDraft): boolean {
+  return (
+    a.documentTitle.trim() === b.documentTitle.trim() &&
+    JSON.stringify(a.weeks) === JSON.stringify(b.weeks)
   );
-  const [weeks, setWeeks] = useState<WeekProgram[]>(() => buildMonthWeeks(defaultYear, defaultMonth));
+}
+
+export default function ProgramaMensualClient({
+  initialPersonas,
+  initialYear,
+  initialMonth,
+  initialPrograma,
+}: ProgramaMensualClientProps) {
+  const [selectedYear, setSelectedYear] = useState<number>(initialYear);
+  const [selectedMonth, setSelectedMonth] = useState<number>(initialMonth);
+  const [documentTitle, setDocumentTitle] = useState<string>(
+    initialPrograma?.documentTitle || DEFAULT_DOCUMENT_TITLE
+  );
+  const [weeks, setWeeks] = useState<WeekProgram[]>(() =>
+    initialPrograma && initialPrograma.weeks.length > 0
+      ? initialPrograma.weeks
+      : buildMonthWeeks(initialYear, initialMonth)
+  );
   const [previewMode, setPreviewMode] = useState<boolean>(false);
-  const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(initialPrograma ? 'saved' : 'idle');
   const [weekToDelete, setWeekToDelete] = useState<WeekProgram | null>(null);
+  const [localDraftConflict, setLocalDraftConflict] = useState<LocalDraft | null>(null);
+  const [migratedNotice, setMigratedNotice] = useState<string | null>(null);
+
+  // Control de sincronización con DB y prevención de condiciones de carrera
+  const [editVersion, setEditVersion] = useState<number>(0);
+  const isDirtyRef = useRef<boolean>(false);
+  const isFirstMountRef = useRef<boolean>(true);
+  const loadRequestIdRef = useRef<number>(0);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestStateRef = useRef({
+    year: initialYear,
+    month: initialMonth,
+    documentTitle: initialPrograma?.documentTitle || DEFAULT_DOCUMENT_TITLE,
+    weeks:
+      initialPrograma && initialPrograma.weeks.length > 0
+        ? initialPrograma.weeks
+        : buildMonthWeeks(initialYear, initialMonth),
+  });
+
+  latestStateRef.current = {
+    year: selectedYear,
+    month: selectedMonth,
+    documentTitle,
+    weeks,
+  };
 
   // Historial para Deshacer (Atrás) y Rehacer (Adelante)
   type ProgramSnapshot = { documentTitle: string; weeks: WeekProgram[] };
   const [past, setPast] = useState<ProgramSnapshot[]>([]);
   const [future, setFuture] = useState<ProgramSnapshot[]>([]);
   const lastEditTsRef = useRef<number>(0);
+
+  const markDirty = useCallback(() => {
+    isDirtyRef.current = true;
+    setEditVersion((v) => v + 1);
+  }, []);
+
+  const persistToDb = useCallback(
+    async (payload: {
+      year: number;
+      month: number;
+      documentTitle: string;
+      weeks: WeekProgram[];
+    }) => {
+      const key = `programa-mensual-${payload.year}-${payload.month}`;
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify({ documentTitle: payload.documentTitle, weeks: payload.weeks })
+        );
+      } catch {
+        // ignore storage errors
+      }
+
+      setSyncStatus('saving');
+      try {
+        await saveProgramaMensual(payload);
+        // Solo marcamos como guardado si seguimos en el mismo mes
+        if (
+          latestStateRef.current.year === payload.year &&
+          latestStateRef.current.month === payload.month
+        ) {
+          isDirtyRef.current = false;
+          setSyncStatus('saved');
+        }
+      } catch (err) {
+        console.error('Error guardando programa en PostgreSQL:', err);
+        if (
+          latestStateRef.current.year === payload.year &&
+          latestStateRef.current.month === payload.month
+        ) {
+          setSyncStatus('error');
+        }
+      }
+    },
+    []
+  );
 
   const pushHistory = (force = false) => {
     const nowTs = Date.now();
@@ -460,6 +559,7 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
     setDocumentTitle(previous.documentTitle);
     setWeeks(previous.weeks);
     lastEditTsRef.current = 0;
+    markDirty();
   };
 
   const handleRedo = () => {
@@ -470,6 +570,7 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
     setDocumentTitle(next.documentTitle);
     setWeeks(next.weeks);
     lastEditTsRef.current = 0;
+    markDirty();
   };
 
   const storageKey = `programa-mensual-${selectedYear}-${selectedMonth}`;
@@ -483,47 +584,228 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
     [initialPersonas]
   );
 
-  // Cargar borrador guardado para el mes/año seleccionado
+  // Revisión inicial en primer montaje: migrar borrador local si la DB está vacía,
+  // o avisar si existe un borrador local diferente al de la nube para no perder datos
   useEffect(() => {
+    const localDraft = readLocalDraft(initialYear, initialMonth);
+    if (!localDraft || !hasMeaningfulContent(localDraft.weeks)) {
+      return;
+    }
+
+    if (!initialPrograma || initialPrograma.weeks.length === 0) {
+      setDocumentTitle(localDraft.documentTitle);
+      setWeeks(localDraft.weeks);
+      setMigratedNotice(
+        `Encontramos tu programa guardado en este dispositivo para ${MONTH_NAMES[initialMonth]} ${initialYear} y lo sincronizamos con la nube.`
+      );
+      void persistToDb({
+        year: initialYear,
+        month: initialMonth,
+        documentTitle: localDraft.documentTitle,
+        weeks: localDraft.weeks,
+      });
+    } else {
+      const dbDraft: LocalDraft = {
+        documentTitle: initialPrograma.documentTitle || DEFAULT_DOCUMENT_TITLE,
+        weeks: initialPrograma.weeks,
+      };
+      if (!areProgramsEqual(localDraft, dbDraft)) {
+        setLocalDraftConflict(localDraft);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Cargar programa desde PostgreSQL al cambiar mes o año
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+
+    const requestId = ++loadRequestIdRef.current;
     setPast([]);
     setFuture([]);
     lastEditTsRef.current = 0;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.weeks) && parsed.weeks.length > 0) {
-          setWeeks(parsed.weeks);
-          if (parsed.documentTitle) setDocumentTitle(parsed.documentTitle);
+    isDirtyRef.current = false;
+    setLocalDraftConflict(null);
+    setMigratedNotice(null);
+    setSyncStatus('loading');
+
+    let cancelled = false;
+
+    const loadMonth = async () => {
+      const localDraft = readLocalDraft(selectedYear, selectedMonth);
+      const localHasContent = localDraft ? hasMeaningfulContent(localDraft.weeks) : false;
+
+      try {
+        const dbData = await getProgramaMensual(selectedYear, selectedMonth);
+        if (cancelled || requestId !== loadRequestIdRef.current) return;
+
+        if (dbData && dbData.weeks.length > 0) {
+          const dbDraft: LocalDraft = {
+            documentTitle: dbData.documentTitle || DEFAULT_DOCUMENT_TITLE,
+            weeks: dbData.weeks,
+          };
+          setDocumentTitle(dbDraft.documentTitle);
+          setWeeks(dbDraft.weeks);
+          setSyncStatus('saved');
+
+          // Si el dispositivo tiene un borrador local con datos distintos, NO sobrescribirlo: ofrecer subirlo
+          if (localDraft && localHasContent && !areProgramsEqual(localDraft, dbDraft)) {
+            setLocalDraftConflict(localDraft);
+          } else {
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(dbDraft));
+            } catch {
+              // ignore
+            }
+          }
           return;
         }
-      }
-    } catch {
-      // ignore storage errors
-    }
-    setWeeks(buildMonthWeeks(selectedYear, selectedMonth));
-  }, [storageKey, selectedYear, selectedMonth]);
 
-  // Guardar borrador automáticamente
-  useEffect(() => {
+        // Si no existe en DB todavía pero sí hay borrador local con datos, cargarlo y subirlo automáticamente
+        if (localDraft && localHasContent) {
+          setDocumentTitle(localDraft.documentTitle);
+          setWeeks(localDraft.weeks);
+          setMigratedNotice(
+            `Encontramos tu programa guardado en este dispositivo para ${MONTH_NAMES[selectedMonth]} ${selectedYear} y lo sincronizamos con la nube.`
+          );
+          await persistToDb({
+            year: selectedYear,
+            month: selectedMonth,
+            documentTitle: localDraft.documentTitle,
+            weeks: localDraft.weeks,
+          });
+          return;
+        }
+
+        setDocumentTitle(DEFAULT_DOCUMENT_TITLE);
+        setWeeks(buildMonthWeeks(selectedYear, selectedMonth));
+        setSyncStatus('idle');
+      } catch (err) {
+        console.error('Error cargando programa desde PostgreSQL:', err);
+        if (cancelled || requestId !== loadRequestIdRef.current) return;
+        if (localDraft) {
+          setWeeks(localDraft.weeks);
+          setDocumentTitle(localDraft.documentTitle);
+          setSyncStatus('error');
+          return;
+        }
+        setWeeks(buildMonthWeeks(selectedYear, selectedMonth));
+        setSyncStatus('error');
+      }
+    };
+
+    void loadMonth();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear, selectedMonth, storageKey, persistToDb]);
+
+  const handleUseLocalDraft = () => {
+    if (!localDraftConflict) return;
+    pushHistory(true);
+    setDocumentTitle(localDraftConflict.documentTitle);
+    setWeeks(localDraftConflict.weeks);
+    setLocalDraftConflict(null);
+    setMigratedNotice(
+      `Se cargó tu borrador local de ${MONTH_NAMES[selectedMonth]} ${selectedYear} y se guardó en la nube.`
+    );
+    void persistToDb({
+      year: selectedYear,
+      month: selectedMonth,
+      documentTitle: localDraftConflict.documentTitle,
+      weeks: localDraftConflict.weeks,
+    });
+  };
+
+  const handleKeepCloudVersion = () => {
+    setLocalDraftConflict(null);
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ documentTitle, weeks }));
-      setSavedIndicator(true);
-      const t = setTimeout(() => setSavedIndicator(false), 1200);
-      return () => clearTimeout(t);
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ documentTitle, weeks })
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  // Autoguardado con debounce en PostgreSQL (+ respaldo inmediato en localStorage)
+  useEffect(() => {
+    if (editVersion === 0 || !isDirtyRef.current) return;
+
+    const payload = {
+      year: selectedYear,
+      month: selectedMonth,
+      documentTitle,
+      weeks,
+    };
+
+    try {
+      localStorage.setItem(
+        `programa-mensual-${payload.year}-${payload.month}`,
+        JSON.stringify({ documentTitle: payload.documentTitle, weeks: payload.weeks })
+      );
     } catch {
       // ignore storage errors
     }
-  }, [storageKey, documentTitle, weeks]);
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    debounceTimerRef.current = setTimeout(() => {
+      void persistToDb(payload);
+    }, 1000);
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [editVersion, selectedYear, selectedMonth, documentTitle, weeks, persistToDb]);
+
+  const flushPendingSave = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (isDirtyRef.current) {
+      void persistToDb({ ...latestStateRef.current });
+    }
+  };
+
+  const handleChangeMonth = (nextMonth: number) => {
+    flushPendingSave();
+    setSelectedMonth(nextMonth);
+  };
+
+  const handleChangeYear = (nextYear: number) => {
+    flushPendingSave();
+    setSelectedYear(nextYear);
+  };
+
+  const handleManualSave = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    void persistToDb({ ...latestStateRef.current });
+  };
 
   const handleTitleChange = (nextTitle: string) => {
     pushHistory(false);
     setDocumentTitle(nextTitle);
+    markDirty();
   };
 
   const updateWeek = (weekId: string, updater: (w: WeekProgram) => WeekProgram, forceHistory = false) => {
     pushHistory(forceHistory);
     setWeeks((prev) => prev.map((w) => (w.id === weekId ? updater(w) : w)));
+    markDirty();
   };
 
   const handleAddWeek = () => {
@@ -532,6 +814,7 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
       ...prev,
       createDefaultWeek(`Lunes __ de ${MONTH_NAMES[selectedMonth]}`),
     ]);
+    markDirty();
   };
 
   const handleRequestRemoveWeek = (week: WeekProgram) => {
@@ -543,12 +826,14 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
     pushHistory(true);
     setWeeks((prev) => prev.filter((w) => w.id !== weekToDelete.id));
     setWeekToDelete(null);
+    markDirty();
   };
 
   const handleResetMonth = () => {
     if (confirm(`¿Restablecer todas las semanas de ${MONTH_NAMES[selectedMonth]} ${selectedYear}?`)) {
       pushHistory(true);
       setWeeks(buildMonthWeeks(selectedYear, selectedMonth));
+      markDirty();
     }
   };
 
@@ -840,21 +1125,69 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
               Edita fechas, partes y nombres (puedes escribir libremente o elegir publicadores registrados).
             </p>
           </div>
-          {savedIndicator && (
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              color: 'var(--accent-text)',
-              background: 'var(--accent-soft)',
-              padding: '4px 10px',
-              borderRadius: '999px',
-            }}>
-              <Check size={14} /> Borrador guardado
-            </span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {syncStatus === 'loading' && (
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--secondary)',
+                background: 'var(--card-bg)',
+                border: '1px solid var(--card-border)',
+                padding: '4px 10px',
+                borderRadius: '999px',
+              }}>
+                <Loader2 size={14} className="animate-spin" /> Cargando mes...
+              </span>
+            )}
+            {syncStatus === 'saving' && (
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#b45309',
+                background: 'rgba(245, 158, 11, 0.14)',
+                padding: '4px 10px',
+                borderRadius: '999px',
+              }}>
+                <Loader2 size={14} className="animate-spin" /> Guardando en la nube...
+              </span>
+            )}
+            {syncStatus === 'saved' && (
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--accent-text)',
+                background: 'var(--accent-soft)',
+                padding: '4px 10px',
+                borderRadius: '999px',
+              }}>
+                <Cloud size={14} /> Guardado en la nube
+              </span>
+            )}
+            {syncStatus === 'error' && (
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#b91c1c',
+                background: 'rgba(239, 68, 68, 0.12)',
+                padding: '4px 10px',
+                borderRadius: '999px',
+              }}>
+                <CloudOff size={14} /> Error al sincronizar
+              </span>
+            )}
+          </div>
         </div>
 
         <div
@@ -874,7 +1207,7 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
             <select
               className="select"
               value={selectedMonth}
-              onChange={(e) => setSelectedMonth(Number(e.target.value))}
+              onChange={(e) => handleChangeMonth(Number(e.target.value))}
               style={{ width: 'auto', minWidth: '130px', padding: '0.5rem 0.75rem', height: '40px' }}
             >
               {MONTH_NAMES.map((m, idx) => (
@@ -885,7 +1218,7 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
             <select
               className="select"
               value={selectedYear}
-              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              onChange={(e) => handleChangeYear(Number(e.target.value))}
               style={{ width: 'auto', minWidth: '90px', padding: '0.5rem 0.75rem', height: '40px' }}
             >
               {availableYears.map((yr) => (
@@ -955,6 +1288,23 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
             <button
               type="button"
+              onClick={handleManualSave}
+              disabled={syncStatus === 'saving' || syncStatus === 'loading'}
+              className="btn btn-secondary"
+              title="Guardar ahora en la base de datos"
+              style={{
+                height: '40px',
+                padding: '0 0.85rem',
+                fontSize: '0.85rem',
+                opacity: syncStatus === 'saving' || syncStatus === 'loading' ? 0.6 : 1,
+              }}
+            >
+              <Save size={16} />
+              <span>{syncStatus === 'saving' ? 'Guardando...' : 'Guardar'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setPreviewMode(!previewMode)}
               className="btn btn-secondary"
               style={{ height: '40px', padding: '0 0.9rem', fontSize: '0.85rem' }}
@@ -990,6 +1340,96 @@ export default function ProgramaMensualClient({ initialPersonas }: ProgramaMensu
             </button>
           </div>
         </div>
+
+        {/* Aviso si hay un borrador local en este dispositivo distinto al de la nube */}
+        {localDraftConflict && (
+          <div
+            style={{
+              marginTop: '0.75rem',
+              padding: '0.85rem 1rem',
+              borderRadius: '10px',
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(217, 119, 6, 0.35)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.86rem', color: '#92400e', fontWeight: 500 }}>
+              <UploadCloud size={18} style={{ flexShrink: 0 }} />
+              <span>
+                Tienes un borrador guardado localmente en este dispositivo para{' '}
+                <strong>{MONTH_NAMES[selectedMonth]} {selectedYear}</strong> distinto al de la nube.
+              </span>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={handleUseLocalDraft}
+                className="btn"
+                style={{
+                  height: '34px',
+                  padding: '0 0.85rem',
+                  fontSize: '0.8rem',
+                  background: '#d97706',
+                  color: '#ffffff',
+                }}
+              >
+                <UploadCloud size={15} />
+                <span>Cargar mi borrador local y subirlo a la nube</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleKeepCloudVersion}
+                className="btn btn-secondary"
+                style={{ height: '34px', padding: '0 0.75rem', fontSize: '0.8rem' }}
+              >
+                Mantener versión de la nube
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Aviso cuando un borrador local se sincronizó automáticamente a la nube */}
+        {migratedNotice && (
+          <div
+            style={{
+              marginTop: '0.75rem',
+              padding: '0.75rem 1rem',
+              borderRadius: '10px',
+              background: 'var(--accent-soft)',
+              border: '1px solid var(--card-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              fontSize: '0.85rem',
+              color: 'var(--accent-text)',
+            }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 500 }}>
+              <Cloud size={16} style={{ flexShrink: 0 }} />
+              {migratedNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMigratedNotice(null)}
+              aria-label="Cerrar aviso"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                padding: '2px',
+                display: 'inline-flex',
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Hoja del Programa (Plantilla Fiel) */}

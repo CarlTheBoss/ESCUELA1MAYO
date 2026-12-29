@@ -609,6 +609,7 @@ td input, td select {
    ========================================================================== */
 @media print {
   @page {
+    size: A4;
     margin: 0;
   }
 
@@ -649,7 +650,7 @@ td input, td select {
   .programa-sheet {
     border: none !important;
     box-shadow: none !important;
-    padding: 6mm 10mm !important;
+    padding: 8mm 10mm !important;
     overflow: visible !important;
   }
 
@@ -661,7 +662,20 @@ td input, td select {
   .programa-week-block {
     break-inside: avoid;
     page-break-inside: avoid;
-    margin-bottom: 10px !important;
+    margin-bottom: 0 !important;
+    border: none !important;
+  }
+
+  /* Primera semana de cada hoja: reserva la mitad superior de la hoja A4 */
+  .programa-week-block:not(.programa-page-break) {
+    min-height: 126mm;
+    margin-bottom: 8mm !important;
+  }
+
+  /* Primera semana de la página 2 en adelante: margen superior limpio y mitad exacta */
+  .programa-week-block.programa-page-break + .programa-week-block {
+    padding-top: 10mm !important;
+    min-height: 142mm;
   }
 
   .programa-week-block.programa-page-break {
@@ -670,7 +684,7 @@ td input, td select {
   }
 
   .programa-title-print {
-    margin-bottom: 8px !important;
+    margin-bottom: 6mm !important;
     padding: 3px 0 !important;
   }
 
@@ -678,9 +692,16 @@ td input, td select {
     font-size: 15.5pt !important;
   }
 
+  .programa-week-block table,
+  .programa-week-block tr,
+  .programa-week-block th,
   .programa-week-block td {
-    padding: 1.5px 6px !important;
-    line-height: 1.12 !important;
+    border: none !important;
+  }
+
+  .programa-week-block td {
+    padding: 2px 6px !important;
+    line-height: 1.18 !important;
   }
 }
 

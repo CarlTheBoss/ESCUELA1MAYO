@@ -1,7 +1,8 @@
 'use server';
 
 import { prisma } from '@/lib/db';
-import { Persona } from '@/types';
+import { Persona, ProgramaMensualData, WeekProgram } from '@/types';
+import { Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 
 export async function getPersonas(tipo: 'MUJER' | 'HOMBRE') {
@@ -112,4 +113,58 @@ export async function getStats() {
     totalHombres,
     recentAssignments
   };
+}
+
+export async function getProgramaMensual(
+  year: number,
+  month: number
+): Promise<ProgramaMensualData | null> {
+  const record = await prisma.programaMensual.findUnique({
+    where: {
+      year_month: {
+        year,
+        month,
+      },
+    },
+  });
+
+  if (!record) return null;
+
+  return {
+    id: record.id,
+    year: record.year,
+    month: record.month,
+    documentTitle: record.documentTitle,
+    weeks: Array.isArray(record.weeks) ? (record.weeks as unknown as WeekProgram[]) : [],
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export async function saveProgramaMensual(data: {
+  year: number;
+  month: number;
+  documentTitle: string;
+  weeks: WeekProgram[];
+}): Promise<{ updatedAt: string }> {
+  const saved = await prisma.programaMensual.upsert({
+    where: {
+      year_month: {
+        year: data.year,
+        month: data.month,
+      },
+    },
+    update: {
+      documentTitle: data.documentTitle,
+      weeks: data.weeks as unknown as Prisma.InputJsonValue,
+    },
+    create: {
+      year: data.year,
+      month: data.month,
+      documentTitle: data.documentTitle,
+      weeks: data.weeks as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  revalidatePath('/programa');
+  return { updatedAt: saved.updatedAt.toISOString() };
 }
